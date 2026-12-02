@@ -134,7 +134,7 @@ function drawRoom() {
   } else {
     m.members.forEach((p, i) => {
       const label = p.name + (i === m.you ? '(你)' : '');
-      box.appendChild(playerRow(label, null, { text: p.ready ? '已準備' : '未準備', ok: p.ready }, ''));
+      box.appendChild(playerRow(label, null, { text: p.bot ? '機器人' : p.ready ? '已準備' : '未準備', ok: p.ready }, ''));
     });
   }
 
@@ -185,6 +185,9 @@ function drawRoom() {
   ready.hidden = !!active;
   ready.disabled = m.members.length < m.min;
   ready.textContent = m.members[m.you].ready ? '取消準備' : g && g.over ? '再來一局' : '準備';
+  $('addBotBtn').hidden = !!active;
+  $('addBotBtn').disabled = m.members.length >= m.max;
+  $('removeBotBtn').hidden = !!active || !m.members.some((x) => x.bot);
   $('resignBtn').hidden = !(active && seat >= 0 && !g.players[seat].out);
 }
 
@@ -213,5 +216,7 @@ $('createBtn').onclick = () => {
 };
 $('leaveBtn').onclick = () => send({ t: 'leaveRoom' });
 $('readyBtn').onclick = () => send({ t: 'ready', ready: !room.members[room.you].ready });
+$('addBotBtn').onclick = () => send({ t: 'addBot' });
+$('removeBotBtn').onclick = () => send({ t: 'removeBot' });
 $('resignBtn').onclick = () => confirm('確定要認輸嗎?') && send({ t: 'resign' });
 connect();

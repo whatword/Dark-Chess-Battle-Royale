@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
 const Game = require('./game');
+const Bot = require('./bot');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -16,6 +17,7 @@ const MIME = {
   '.ico': 'image/x-icon',
 };
 const MAX_ROOMS = 200;
+const BOT_DELAY = Number(process.env.BOT_DELAY ?? 800); // 機器人思考時間(毫秒)
 
 const server = http.createServer((req, res) => {
   let p;
@@ -52,7 +54,7 @@ const clients = new Set(); // { ws, id, name, room }
 const rooms = new Map(); // id -> { id, name, members:[client], seatOf:Map(client->seat), game }
 
 const send = (c, msg) => {
-  if (c.ws.readyState === 1) c.ws.send(JSON.stringify(msg));
+  if (c.ws && c.ws.readyState === 1) c.ws.send(JSON.stringify(msg));
 };
 const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, max);
 
@@ -61,6 +63,7 @@ function roomSummary(r) {
     id: r.id,
     name: r.name,
     players: r.members.length,
+    bots: r.members.filter((m) => m.bot).length,
     max: Game.MAX_PLAYERS,
     playing: !!r.game && !r.game.over,
   };
@@ -72,8 +75,9 @@ function broadcastLobby() {
 }
 
 function sendRoom(r) {
-  const members = r.members.map((m) => ({ name: m.name, ready: m.ready }));
+  const members = r.members.map((m) => ({ name: m.name, ready: m.ready, bot: !!m.bot }));
   for (const c of r.members) {
+    if (c.bot) continue;
     const you = r.members.indexOf(c);
     const seat = r.game && r.seatOf.has(c) ? r.seatOf.get(c) : -1;
     send(c, {
@@ -89,11 +93,32 @@ function sendRoom(r) {
       game: r.game ? Game.view(r.game, seat) : null,
     });
   }
+  scheduleBot(r);
 }
 
 function resetReady(r) {
-  for (const m of r.members) m.ready = false;
+  for (const m of r.members) m.ready = !!m.bot; // 機器人永遠準備好
 }
+
+// 輪到機器人時,稍後替它出手
+function scheduleBot(r) {
+  const g = r.game;
+  if (!g || g.over || r.botTimer || rooms.get(r.id) !== r) return;
+  const bot = r.members.find((m) => m.bot && r.seatOf.get(m) === g.turn);
+  if (!bot) return;
+  r.botTimer = setTimeout(() => {
+    r.botTimer = null;
+    if (rooms.get(r.id) !== r || r.game !== g || g.over || r.seatOf.get(bot) !== g.turn) return scheduleBot(r);
+    const act = Bot.choose(g, g.turn);
+    let err = '無可用動作';
+    if (act && act.flip !== undefined) err = Game.flip(g, g.turn, act.flip);
+    else if (act) err = Game.move(g, g.turn, act.move.from, act.move.to);
+    if (err) console.error('bot error:', err);
+    afterAction(r, err, bot);
+  }, BOT_DELAY);
+}
+
+const isHuman = (m) => !m.bot;
 
 function leaveRoom(c) {
   const r = c.room;
@@ -105,8 +130,10 @@ function leaveRoom(c) {
     Game.leave(r.game, r.seatOf.get(c)); // 對局中離開視同出局
     r.seatOf.delete(c);
   }
-  if (!r.members.length) rooms.delete(r.id);
-  else {
+  if (!r.members.some(isHuman)) {
+    clearTimeout(r.botTimer);
+    rooms.delete(r.id);
+  } else {
     if (!r.game || r.game.over) resetReady(r);
     sendRoom(r);
   }
@@ -162,6 +189,24 @@ function handle(c, m) {
   if (!r) return;
   const seat = r.seatOf.get(c);
   switch (m.t) {
+    case 'addBot': {
+      if (r.game && !r.game.over) return;
+      if (r.members.length >= Game.MAX_PLAYERS) return send(c, { t: 'error', msg: '房間已滿' });
+      const n = r.members.filter((m) => m.bot).length + 1;
+      r.members.push({ bot: true, name: `機器人${n}`, ready: true, room: r });
+      resetReady(r);
+      sendRoom(r);
+      return broadcastLobby();
+    }
+    case 'removeBot': {
+      if (r.game && !r.game.over) return;
+      const i = r.members.map((x) => !!x.bot).lastIndexOf(true);
+      if (i < 0) return;
+      r.members.splice(i, 1);
+      resetReady(r);
+      sendRoom(r);
+      return broadcastLobby();
+    }
     case 'ready': {
       if (r.game && !r.game.over) return;
       c.ready = !!m.ready;
