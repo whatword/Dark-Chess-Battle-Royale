@@ -1,4 +1,4 @@
-'use strict';
+import { createBoard3D } from './board3d.js';
 const $ = (id) => document.getElementById(id);
 const NAMES = {
   R: { K: '帥', A: '仕', E: '相', R: '俥', H: '傌', C: '炮', P: '兵' },
@@ -12,6 +12,12 @@ let ws;
 let me = { name: '' };
 let room = null;
 let selected = null;
+let b3d = null; // 3D 棋盤;瀏覽器不支援 WebGL 時維持 null,改用 DOM 棋盤
+try {
+  b3d = createBoard3D($('board3d'), { onCell: (i) => onCell(i) });
+} catch (err) {
+  console.warn('WebGL 不可用,改用平面棋盤', err);
+}
 
 function connect() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
@@ -39,6 +45,7 @@ function toast(msg) {
 function showLobby() {
   room = null;
   selected = null;
+  if (b3d) b3d.clear();
   $('lobby').hidden = false;
   $('room').hidden = true;
 }
@@ -158,15 +165,28 @@ function drawRoom() {
   // 棋盤
   const board = $('board');
   board.textContent = '';
-  if (!g || (g.over && seat < 0)) board.hidden = true;
-  else {
-    board.hidden = false;
+  const showBoard = !(!g || (g.over && seat < 0));
+  $('board3d').hidden = !(b3d && showBoard);
+  if (!showBoard) {
+    board.hidden = true;
+    if (b3d) b3d.clear();
+  } else {
+    board.hidden = !!b3d;
     if (myTurn && g.chain !== null) selected = g.chain;
     const hints = new Set();
     if (myTurn && selected !== null) for (const mv of g.legal.moves) if (mv.from === selected) hints.add(mv.to);
     const movable = new Set(myTurn ? g.legal.moves.map((x) => x.from) : []);
     const flippable = new Set(myTurn ? g.legal.flips : []);
-    g.board.forEach((p, i) => {
+    if (b3d) {
+      b3d.update({
+        cols: g.cols,
+        rows: g.rows,
+        cells: g.board.map((p) => p && (p.up ? { up: true, side: p.side, kind: p.kind, label: NAMES[p.side][p.kind], energy: p.energy, max: p.max || Math.max(p.energy, 1) } : { up: false })),
+        selected,
+        hints,
+        can: new Set([...flippable, ...movable, ...hints]),
+      });
+    } else g.board.forEach((p, i) => {
       const cell = document.createElement('div');
       cell.className = 'cell';
       if (i === selected) cell.classList.add('sel');
