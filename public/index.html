@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>暗棋大逃殺</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>暗棋大逃殺</h1><span id="whoami"></span></header>
+
+<main id="lobby">
+  <section class="panel">
+    <div class="row">
+      <input id="nameInput" maxlength="12" placeholder="你的暱稱">
+      <button id="nameBtn">更改暱稱</button>
+      <span id="online" class="muted"></span>
+    </div>
+    <div class="row"><button id="createBtn" class="primary">建立房間</button></div>
+    <h2>房間列表</h2>
+    <ul id="roomList" class="list"></ul>
+  </section>
+</main>
+
+<main id="room" hidden>
+  <section class="panel">
+    <div class="row between">
+      <h2 id="roomTitle"></h2>
+      <button id="leaveBtn">離開房間</button>
+    </div>
+    <div id="players"></div>
+    <div id="board"></div>
+    <div id="status" class="status"></div>
+    <div class="row">
+      <button id="readyBtn" class="primary">準備</button>
+      <button id="resignBtn" hidden>認輸</button>
+    </div>
+  </section>
+</main>
+
+<div id="toast"></div>
+<script src="client.js"></script>
+</body>
+</html>

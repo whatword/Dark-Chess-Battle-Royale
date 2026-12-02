@@ -1,0 +1,13 @@
+{
+  "name": "dark-chess-battle-royale",
+  "version": "1.0.0",
+  "description": "暗棋線上對戰 (Node.js)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
