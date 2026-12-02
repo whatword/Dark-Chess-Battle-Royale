@@ -18,6 +18,23 @@ const KINDS = [
   { kind: 'C', rank: 2, count: 2 },
   { kind: 'P', rank: 1, count: 5 },
 ];
+// 能量條:吃子消耗被吃者的能量值;每回合開始補滿(炮改為每回合 +1)
+const ENERGY = { K: 10, A: 5, E: 4, R: 3, H: 2, C: 1, P: 1 };
+const energyOf = (p) => (p.energy === undefined ? ENERGY[p.kind] : p.energy);
+// 攻擊者吃掉 def 要扣多少能量
+function captureCost(att, def) {
+  if (att.kind === 'C') return 1; // 炮:吃一子 -1
+  if (att.kind === 'P') return def.kind === 'K' ? energyOf(att) : def.kind === 'P' ? 0 : ENERGY[def.kind]; // 兵吃將歸零,兵吃兵免費
+  return ENERGY[def.kind];
+}
+// 某位玩家回合開始:己方棋子補滿能量,炮 +1
+function refill(g, seat) {
+  const color = g.players[seat].color;
+  for (const p of g.board) {
+    if (!p || p.side !== color) continue;
+    p.energy = p.kind === 'C' ? energyOf(p) + 1 : ENERGY[p.kind];
+  }
+}
 const RANK = Object.fromEntries(KINDS.map((k) => [k.kind, k.rank]));
 
 function shuffle(arr, rnd = Math.random) {
@@ -34,7 +51,7 @@ function createGame(names, rnd = Math.random) {
   const pieces = [];
   for (let s = 0; s < n; s++) {
     for (const k of KINDS) {
-      for (let i = 0; i < k.count; i++) pieces.push({ kind: k.kind, side: COLORS[s], up: false });
+      for (let i = 0; i < k.count; i++) pieces.push({ kind: k.kind, side: COLORS[s], up: false, energy: ENERGY[k.kind] });
     }
   }
   shuffle(pieces, rnd);
@@ -43,7 +60,7 @@ function createGame(names, rnd = Math.random) {
     captured[COLORS[s]] = [];
     return { name, color: COLORS[s], out: false, kills: 0 };
   });
-  return {
+  const g = {
     rows: 2 * n,
     cols: COLS,
     board: pieces,
@@ -56,20 +73,23 @@ function createGame(names, rnd = Math.random) {
     idle: 0,
     captured, // 各顏色被吃掉的棋子
   };
+  refill(g, g.turn);
+  return g;
 }
 
 function canCapture(att, def) {
   if (att.side === def.side || !def.up) return false;
   if (att.kind === 'C') return false; // 炮只能用跳吃
   if (att.kind === 'P' && def.kind === 'K') return true;
+  if (att.kind === 'P' && def.kind === 'P') return true; // 兵吃兵不消耗能量
   if (att.kind === 'K' && def.kind === 'P') return false;
-  return RANK[att.kind] >= RANK[def.kind];
+  return RANK[att.kind] >= RANK[def.kind] && energyOf(att) >= ENERGY[def.kind];
 }
 
 // 攻擊未翻開的棋:先翻開,能吃才吃;炮跳吃只要不是自己顏色就能吃
 function hiddenWins(att, def) {
   if (att.side === def.side) return false;
-  return att.kind === 'C' ? true : canCapture(att, { ...def, up: true });
+  return att.kind === 'C' ? energyOf(att) >= 1 : canCapture(att, { ...def, up: true });
 }
 function neighbors(g, i) {
   const r = Math.floor(i / g.cols);
@@ -112,7 +132,7 @@ function captureTargets(g, i) {
   const p = g.board[i];
   if (!p || !p.up) return [];
   const out = neighbors(g, i).filter((n) => g.board[n] && (g.board[n].up ? canCapture(p, g.board[n]) : p.kind !== 'C'));
-  if (p.kind === 'C') out.push(...cannonTargets(g, i));
+  if (p.kind === 'C' && energyOf(p) >= 1) out.push(...cannonTargets(g, i));
   return out;
 }
 
@@ -187,6 +207,7 @@ function settle(g, seat) {
     const s = (seat + k) % n;
     if (!g.players[s].out && hasAction(g, s)) {
       g.turn = s;
+      refill(g, s);
       return;
     }
   }
@@ -220,7 +241,9 @@ function move(g, seat, from, to) {
       return null;
     }
   }
-  g.board[to] = g.board[from];
+  const att = g.board[from];
+  if (target) att.energy = Math.max(0, energyOf(att) - captureCost(att, target));
+  g.board[to] = att;
   g.board[from] = null;
   if (target) {
     g.captured[target.side].push(target.kind);
@@ -252,7 +275,7 @@ function view(g, seat) {
   return {
     rows: g.rows,
     cols: g.cols,
-    board: g.board.map((p) => (p ? (p.up ? { kind: p.kind, side: p.side, up: true } : { up: false }) : null)),
+    board: g.board.map((p) => (p ? (p.up ? { kind: p.kind, side: p.side, up: true, energy: energyOf(p), max: p.kind === 'C' ? null : ENERGY[p.kind] } : { up: false }) : null)),
     players: g.players.map((p) => ({ name: p.name, color: p.color, out: p.out, kills: p.kills, left: remaining(g, p.color) })),
     turn: g.turn,
     chain: g.chain,
@@ -264,4 +287,4 @@ function view(g, seat) {
   };
 }
 
-module.exports = { COLS, MIN_PLAYERS, MAX_PLAYERS, COLORS, DRAW_LIMIT, createGame, legalMoves, flip, move, leave, view, canCapture, cannonTargets, captureTargets };
+module.exports = { ENERGY, COLS, MIN_PLAYERS, MAX_PLAYERS, COLORS, DRAW_LIMIT, createGame, legalMoves, flip, move, leave, view, canCapture, cannonTargets, captureTargets };

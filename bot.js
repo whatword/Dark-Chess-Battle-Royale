@@ -23,9 +23,18 @@ function unknownPool(g) {
 const manhattan = (g, a, b) =>
   Math.abs(Math.floor(a / g.cols) - Math.floor(b / g.cols)) + Math.abs((a % g.cols) - (b % g.cols));
 
+// 該棋子下一個自己回合開始時的能量狀態(補滿,炮 +1)
+const refilled = (p) => ({ ...p, energy: p.kind === 'C' ? (p.energy ?? Game.ENERGY.C) + 1 : Game.ENERGY[p.kind] });
+// 吃掉 target 後攻擊者剩餘能量(對應 game.js 的扣能量規則)
+function energyAfter(att, target) {
+  const e = att.energy ?? Game.ENERGY[att.kind];
+  if (att.kind === 'C') return Math.max(0, e - 1);
+  if (att.kind === 'P') return target.kind === 'K' ? 0 : target.kind === 'P' ? e : Math.max(0, e - Game.ENERGY[target.kind]);
+  return Math.max(0, e - Game.ENERGY[target.kind]);
+}
 // 棋子 i 在 board 上是否會被其他玩家的明棋吃掉
 function threatened(g, board, i) {
-  const sim = { ...g, board };
+  const sim = { ...g, board: board.map((p) => (p && p.up && p.side !== board[i].side ? refilled(p) : p)) };
   const me = board[i];
   for (let j = 0; j < board.length; j++) {
     const p = board[j];
@@ -57,7 +66,17 @@ function scoreMove(g, seat, mv, pool) {
     score += hiddenAttackValue(att, pool);
     board[mv.to] = att; // 簡化:假設攻擊後佔位,供危險評估
   } else {
-    if (target) score += VALUE[target.kind] * 1.2;
+    if (target) {
+      score += VALUE[target.kind] * 1.2;
+      // 連吃潛力:扣能量後的攻擊者在新位置還能吃什麼
+      const spent = { ...att, energy: energyAfter(att, target) };
+      const after = g.board.slice();
+      after[mv.to] = spent;
+      after[mv.from] = null;
+      const follow = Game.captureTargets({ ...g, board: after }, mv.to).map((t) => after[t]);
+      if (follow.length) score += Math.max(...follow.map((t) => (t.up ? VALUE[t.kind] : 3))) * 0.5;
+      if (att.kind === 'C') score -= 0.5; // 炮的能量要靠累積,花掉就少一次機會
+    }
     board[mv.to] = att;
   }
   board[mv.from] = null;
@@ -97,8 +116,8 @@ function scoreFlip(g, seat, idx, pool) {
     for (const n of adj) {
       const q = g.board[n];
       if (!q || !q.up) continue;
-      if (q.side === color && cand.side !== color && Game.canCapture(up, q)) s -= VALUE[q.kind] * 0.5;
-      if (q.side === color && cand.side !== color && Game.canCapture(q, up)) s += VALUE[cand.kind] * 0.5;
+      if (q.side === color && cand.side !== color && Game.canCapture(refilled(up), q)) s -= VALUE[q.kind] * 0.5;
+      if (q.side === color && cand.side !== color && Game.canCapture(refilled(q), up)) s += VALUE[cand.kind] * 0.5;
     }
     sum += s;
   }

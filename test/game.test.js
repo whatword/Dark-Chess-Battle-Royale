@@ -75,7 +75,7 @@ test('chain capture is forced and keeps the turn', () => {
 
 test('chain can continue with cannon jump', () => {
   const g = empty();
-  put(g, 0, 'C', 'R'); put(g, 1, 'P', 'R'); put(g, 2, 'A', 'B'); put(g, 3, 'P', 'G'); put(g, 4, 'K', 'B');
+  put(g, 0, 'C', 'R'); g.board[0].energy = 2; put(g, 1, 'P', 'R'); put(g, 2, 'A', 'B'); put(g, 3, 'P', 'G'); put(g, 4, 'K', 'B');
   put(g, 30, 'P', 'B'); put(g, 31, 'P', 'G');
   assert.equal(Game.move(g, 0, 0, 2), null);
   assert.equal(g.chain, 2);
@@ -149,4 +149,45 @@ test('cannon jumps onto a face-down piece of another color', () => {
   put(g, 0, 'C', 'R'); put(g, 1, 'P', 'B', false); put(g, 2, 'K', 'G', false); put(g, 30, 'P', 'B');
   assert.equal(Game.move(g, 0, 0, 2), null);
   assert.equal(g.board[2].kind, 'C');
+});
+
+test('energy: 士 eats 象 then cannot chain onto 馬', () => {
+  const g = empty();
+  put(g, 0, 'A', 'R'); put(g, 1, 'E', 'B'); put(g, 2, 'H', 'G'); put(g, 30, 'P', 'B'); put(g, 31, 'P', 'G');
+  assert.equal(Game.move(g, 0, 0, 1), null);
+  assert.equal(g.board[1].energy, 1);
+  assert.equal(g.chain, null);
+  assert.equal(g.turn, 1);
+});
+test('energy: refilled at the start of own turn', () => {
+  const g = empty(2);
+  put(g, 0, 'A', 'R'); put(g, 1, 'E', 'B'); put(g, 2, 'H', 'B'); put(g, 30, 'P', 'B');
+  Game.move(g, 0, 0, 1);
+  assert.equal(g.turn, 1);
+  Game.move(g, 1, 30, 31);
+  assert.equal(g.turn, 0);
+  assert.equal(g.board[1].energy, 5);
+});
+test('energy: 兵 eats 將 and drops to 0; 兵 eats 兵 is free', () => {
+  const g = empty();
+  put(g, 0, 'P', 'R'); put(g, 1, 'K', 'B'); put(g, 30, 'P', 'B'); put(g, 31, 'P', 'G');
+  Game.move(g, 0, 0, 1);
+  assert.equal(g.board[1].energy, 0);
+  const h = empty();
+  put(h, 0, 'P', 'R'); put(h, 1, 'P', 'B'); put(h, 2, 'P', 'G'); put(h, 30, 'P', 'B'); put(h, 31, 'P', 'G');
+  Game.move(h, 0, 0, 1);
+  assert.equal(h.board[1].energy, 1);
+  assert.equal(h.chain, 1);
+});
+test('energy: cannon costs 1 per capture, +1 per turn, needs energy', () => {
+  const g = empty(2);
+  put(g, 0, 'C', 'R'); put(g, 1, 'P', 'R'); put(g, 2, 'K', 'B'); put(g, 30, 'P', 'B');
+  g.board[0].energy = 0;
+  assert.deepEqual(Game.legalMoves(g, 0).moves.filter((m) => m.from === 0 && m.to === 2), []);
+  g.board[0].energy = 1;
+  assert.equal(Game.move(g, 0, 0, 2), null);
+  assert.equal(g.board[2].energy, 0);
+  assert.equal(g.chain, null);
+  Game.move(g, 1, 30, 31);
+  assert.equal(g.board[2].energy, 1);
 });

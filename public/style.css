@@ -43,3 +43,6 @@ button.primary:hover:not(:disabled) { background: #cc5240; }
 .dot.R { background: #c0261a; } .dot.B { background: #1a1a1a; } .dot.G { background: #1e8a3c; } .dot.U { background: #1f5fd0; }
 .tag { font-size: 12px; color: #b9a98f; }
 .tag.ok { color: #7fd48f; }
+.energy { position: absolute; left: 8%; right: 8%; bottom: 2px; height: 10px; background: rgba(0,0,0,.45); border-radius: 5px; z-index: 2; overflow: hidden; }
+.energy i { position: absolute; left: 0; top: 0; bottom: 0; background: #f2c230; }
+.energy b { position: relative; display: block; text-align: center; font-size: 9px; line-height: 10px; color: #fff; }

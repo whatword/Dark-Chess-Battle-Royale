@@ -172,6 +172,15 @@ function drawRoom() {
         if (p.up) {
           el.className = `piece ${p.side}`;
           el.textContent = NAMES[p.side][p.kind];
+          const bar = document.createElement('span');
+          bar.className = 'energy';
+          bar.title = `能量 ${p.energy}`;
+          const fill = document.createElement('i');
+          fill.style.width = `${Math.min(100, (p.energy / (p.max || Math.max(p.energy, 1))) * 100)}%`;
+          const num = document.createElement('b');
+          num.textContent = p.energy;
+          bar.append(fill, num);
+          cell.appendChild(bar);
         } else el.className = 'piece down';
         cell.appendChild(el);
       }
