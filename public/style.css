@@ -19,6 +19,13 @@ button.primary:hover:not(:disabled) { background: #cc5240; }
 .list { list-style: none; margin: 0; padding: 0; }
 .list li { display: flex; justify-content: space-between; align-items: center; padding: 8px; border-bottom: 1px solid #4d3d2d; }
 
+.boardwrap { display: flex; gap: 10px; align-items: flex-start; justify-content: center; }
+.boardwrap #board { margin: 0; flex: 1 1 auto; }
+#graveyard { flex: 0 0 120px; max-height: 600px; overflow-y: auto; font-size: 13px; }
+#graveyard .gv { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; }
+#graveyard .gp { width: 26px; height: 26px; border-radius: 50%; border: 2px solid; background: #f8ecd0; display: flex; align-items: center; justify-content: center; font-weight: 700; flex: none; }
+#graveyard .gp.R { color: #c0261a; border-color: #c0261a; } #graveyard .gp.B { color: #1a1a1a; border-color: #1a1a1a; }
+#graveyard .gp.G { color: #1e8a3c; border-color: #1e8a3c; } #graveyard .gp.U { color: #1f5fd0; border-color: #1f5fd0; }
 #board { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; background: #c79a5b; padding: 6px; border-radius: 6px; max-width: 600px; margin: 0 auto; }
 .cell { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; background: #e4c58f; border-radius: 4px; position: relative; cursor: default; }
 .cell.sel { outline: 3px solid #3b82f6; }

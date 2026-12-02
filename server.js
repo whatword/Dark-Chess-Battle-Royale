@@ -225,10 +225,9 @@ function handle(c, m) {
     case 'move':
       if (!r.game || seat === undefined) return;
       return afterAction(r, Game.move(r.game, seat, m.from, m.to), c);
-    case 'resign':
-      if (!r.game || r.game.over || seat === undefined) return;
-      Game.leave(r.game, seat);
-      return afterAction(r, null, c);
+    case 'endTurn':
+      if (!r.game || seat === undefined) return;
+      return afterAction(r, Game.endTurn(r.game, seat), c);
   }
 }
 

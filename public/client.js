@@ -89,7 +89,12 @@ function renderLobby(m) {
 }
 
 function renderRoom(m) {
+  const wasActive = room && room.game && !room.game.over;
   room = m;
+  if (m.game && !m.game.over && m.seat >= 0 && !wasActive) {
+    const c = m.game.players[m.seat].color;
+    toast(`遊戲開始!你是 ${COLOR_NAME[c]}方`);
+  }
   selected = null;
   $('lobby').hidden = true;
   $('room').hidden = false;
@@ -141,7 +146,7 @@ function drawRoom() {
   // 狀態文字
   const status = $('status');
   if (!g || (g.over && seat < 0)) {
-    status.textContent = m.members.length < m.min ? `等待更多玩家加入(${m.members.length}/${m.max},至少 ${m.min} 人)` : '全員按下「準備」後開始';
+    status.textContent = m.members.length < m.min ? `等待更多玩家加入(${m.members.length}/${m.max},至少 ${m.min} 人)` : '全員按下「開始廝殺」後開始';
   } else if (g.over) {
     const names = g.result.winners.map((s) => g.players[s].name).join('、');
     const rank = g.result.ranking.map((r, i) => `${i + 1}. ${g.players[r.seat].name}  剩 ${r.left} 顆 吃 ${r.kills}`).join('\n');
@@ -189,15 +194,35 @@ function drawRoom() {
     });
   }
 
+  // 被吃掉的棋子
+  const yard = $('graveyard');
+  yard.textContent = '';
+  yard.hidden = !g || (g.over && seat < 0);
+  if (g) {
+    const h = document.createElement('div');
+    h.textContent = '被吃的棋子';
+    yard.appendChild(h);
+    for (const c of g.captures || []) {
+      const row = document.createElement('div');
+      row.className = 'gv';
+      const pc = document.createElement('span');
+      pc.className = `gp ${c.side}`;
+      pc.textContent = NAMES[c.side][c.kind];
+      const by = document.createElement('span');
+      by.textContent = `← ${g.players[c.by].name}`;
+      row.append(pc, by);
+      yard.appendChild(row);
+    }
+  }
   // 按鈕
   const ready = $('readyBtn');
   ready.hidden = !!active;
   ready.disabled = m.members.length < m.min;
-  ready.textContent = m.members[m.you].ready ? '取消準備' : g && g.over ? '再來一局' : '準備';
+  ready.textContent = m.members[m.you].ready ? '取消開始' : '開始廝殺';
   $('addBotBtn').hidden = !!active;
   $('addBotBtn').disabled = m.members.length >= m.max;
   $('removeBotBtn').hidden = !!active || !m.members.some((x) => x.bot);
-  $('resignBtn').hidden = !(active && seat >= 0 && !g.players[seat].out);
+  $('endTurnBtn').hidden = !(myTurn && g.chain !== null);
 }
 
 function onCell(i) {
@@ -227,5 +252,5 @@ $('leaveBtn').onclick = () => send({ t: 'leaveRoom' });
 $('readyBtn').onclick = () => send({ t: 'ready', ready: !room.members[room.you].ready });
 $('addBotBtn').onclick = () => send({ t: 'addBot' });
 $('removeBotBtn').onclick = () => send({ t: 'removeBot' });
-$('resignBtn').onclick = () => confirm('確定要認輸嗎?') && send({ t: 'resign' });
+$('endTurnBtn').onclick = () => send({ t: 'endTurn' });
 connect();

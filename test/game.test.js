@@ -8,6 +8,8 @@ const empty = (n = 3) => {
   const g = Game.createGame(['a', 'b', 'c', 'd'].slice(0, n));
   g.board = new Array(g.rows * g.cols).fill(null);
   g.turn = 0;
+  g.players.forEach((p, i) => (p.color = Game.COLORS[i])); // 固定座位顏色,方便測試
+  g.captured = Object.fromEntries(Game.COLORS.slice(0, n).map((c) => [c, []]));
   return g;
 };
 const put = (g, i, kind, side, up = true) => (g.board[i] = { kind, side, up });
@@ -190,4 +192,33 @@ test('energy: cannon costs 1 per capture, +1 per turn, needs energy', () => {
   assert.equal(g.chain, null);
   Game.move(g, 1, 30, 31);
   assert.equal(g.board[2].energy, 1);
+});
+test('colors are randomly assigned to seats', () => {
+  const seen = new Set();
+  for (let i = 0; i < 50; i++) seen.add(Game.createGame(['a', 'b']).players[0].color);
+  assert.deepEqual([...seen].sort(), ['B', 'R']);
+});
+test('face-down cannon gains no energy; captures are logged with captor', () => {
+  const g = empty(2);
+  put(g, 0, 'C', 'R', false); put(g, 5, 'P', 'B'); put(g, 20, 'P', 'R');
+  g.board[0].energy = 1;
+  Game.move(g, 0, 20, 21); // 紅方走子,換黑方
+  Game.move(g, 1, 5, 6); // 黑方走子,輪回紅方並補能量
+  assert.equal(g.board[0].energy, 1); // 未翻開,不 +1
+  g.board[0].up = true;
+  Game.move(g, 0, 21, 22);
+  Game.move(g, 1, 6, 7);
+  assert.equal(g.board[0].energy, 2); // 翻開後才 +1
+  const h = empty();
+  put(h, 0, 'R', 'R'); put(h, 1, 'P', 'B'); put(h, 30, 'P', 'G');
+  Game.move(h, 0, 0, 1);
+  assert.deepEqual(h.captures, [{ kind: 'P', side: 'B', by: 0 }]);
+});
+test('chain ends when the attacker energy reaches 0', () => {
+  const g = empty();
+  put(g, 0, 'H', 'R'); put(g, 1, 'H', 'B'); put(g, 2, 'P', 'G'); put(g, 30, 'P', 'B');
+  g.board[0].energy = 2;
+  assert.equal(Game.move(g, 0, 0, 1), null); // 傌吃傌,能量 2 -> 0
+  assert.equal(g.chain, null);
+  assert.equal(g.turn, 1);
 });

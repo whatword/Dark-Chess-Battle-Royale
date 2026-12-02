@@ -31,7 +31,7 @@ function captureCost(att, def) {
 function refill(g, seat) {
   const color = g.players[seat].color;
   for (const p of g.board) {
-    if (!p || p.side !== color) continue;
+    if (!p || !p.up || p.side !== color) continue; // 未翻開的棋(含炮)不計能量
     p.energy = p.kind === 'C' ? energyOf(p) + 1 : ENERGY[p.kind];
   }
 }
@@ -48,17 +48,18 @@ function shuffle(arr, rnd = Math.random) {
 function createGame(names, rnd = Math.random) {
   const n = names.length;
   if (n < MIN_PLAYERS || n > MAX_PLAYERS) throw new Error('玩家人數不正確');
+  const colors = shuffle(COLORS.slice(0, n), rnd); // 隨機分配顏色給座位
   const pieces = [];
   for (let s = 0; s < n; s++) {
     for (const k of KINDS) {
-      for (let i = 0; i < k.count; i++) pieces.push({ kind: k.kind, side: COLORS[s], up: false, energy: ENERGY[k.kind] });
+      for (let i = 0; i < k.count; i++) pieces.push({ kind: k.kind, side: colors[s], up: false, energy: ENERGY[k.kind] });
     }
   }
   shuffle(pieces, rnd);
   const captured = {};
   const players = names.map((name, s) => {
-    captured[COLORS[s]] = [];
-    return { name, color: COLORS[s], out: false, kills: 0 };
+    captured[colors[s]] = [];
+    return { name, color: colors[s], out: false, kills: 0 };
   });
   const g = {
     rows: 2 * n,
@@ -71,6 +72,7 @@ function createGame(names, rnd = Math.random) {
     result: null, // { ranking: [{seat,left,kills,out}], winners: [seat] }
     reason: null,
     idle: 0,
+    captures: [], // 吃子紀錄 { kind, side, by }
     captured, // 各顏色被吃掉的棋子
   };
   refill(g, g.turn);
@@ -247,9 +249,10 @@ function move(g, seat, from, to) {
   g.board[from] = null;
   if (target) {
     g.captured[target.side].push(target.kind);
+    g.captures.push({ kind: target.kind, side: target.side, by: seat });
     g.players[seat].kills++;
     g.idle = 0;
-    g.chain = captureTargets(g, to).length > 0 ? to : null; // 還能吃就繼續
+    g.chain = energyOf(att) > 0 && captureTargets(g, to).length > 0 ? to : null; // 還有能量且還能吃才繼續
   } else {
     g.idle++;
     g.chain = null;
@@ -258,7 +261,16 @@ function move(g, seat, from, to) {
   return null;
 }
 
-// 認輸或離開:該玩家出局,棋子留在場上
+// 連吃中途放棄:結束此回合
+function endTurn(g, seat) {
+  if (g.over) return '遊戲已結束';
+  if (g.turn !== seat || g.players[seat].out) return '還沒輪到你';
+  if (g.chain === null) return '目前不能結束回合';
+  g.chain = null;
+  settle(g, seat);
+  return null;
+}
+// 離開:該玩家出局,棋子留在場上
 function leave(g, seat) {
   if (g.over || g.players[seat].out) return;
   g.players[seat].out = true;
@@ -279,6 +291,7 @@ function view(g, seat) {
     players: g.players.map((p) => ({ name: p.name, color: p.color, out: p.out, kills: p.kills, left: remaining(g, p.color) })),
     turn: g.turn,
     chain: g.chain,
+    captures: g.captures,
     over: g.over,
     result: g.result,
     reason: g.reason,
@@ -287,4 +300,4 @@ function view(g, seat) {
   };
 }
 
-module.exports = { ENERGY, COLS, MIN_PLAYERS, MAX_PLAYERS, COLORS, DRAW_LIMIT, createGame, legalMoves, flip, move, leave, view, canCapture, cannonTargets, captureTargets };
+module.exports = { ENERGY, COLS, MIN_PLAYERS, MAX_PLAYERS, COLORS, DRAW_LIMIT, createGame, legalMoves, flip, move, endTurn, leave, view, canCapture, cannonTargets, captureTargets };
